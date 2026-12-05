@@ -431,6 +431,21 @@ pub trait Module: Clone + Send + core::fmt::Debug {
     /// Map each parameter and module-owned control value with a [mapper](ModuleMapper).
     fn map<Mapper: ModuleMapper>(self, mapper: &mut Mapper) -> Self;
 
+    /// Adds `levels` autodiff levels to every float parameter.
+    ///
+    /// Each call wraps the parameter in one more autodiff level; see
+    /// [`Tensor::push_level`](crate::tensor::Tensor::push_level). The parameter ids are preserved.
+    fn push_levels(self, levels: usize) -> Self
+    where
+        Self: Sized,
+    {
+        let mut module = self;
+        for _ in 0..levels {
+            module = module.map(&mut PushLevel);
+        }
+        module
+    }
+
     /// Quantize the weights of the module.
     fn quantize_weights(self, quantizer: &mut Quantizer) -> Self {
         self.map(quantizer)
@@ -808,6 +823,15 @@ pub trait ModuleMapper {
         flag
     }
 }
+
+struct PushLevel;
+
+impl ModuleMapper for PushLevel {
+    fn map_float<const D: usize>(&mut self, param: Param<Tensor<D>>) -> Param<Tensor<D>> {
+        param.map(Tensor::push_level)
+    }
+}
+
 
 #[cfg(all(test, feature = "autodiff"))]
 mod tests {

@@ -276,3 +276,46 @@ impl<const D: usize, K: Autodiff> Tensor<D, K> {
         Self::new(BridgeTensor::from_parts(kind, tensor))
     }
 }
+
+#[cfg(feature = "autodiff")]
+impl<const D: usize> Tensor<D> {
+    /// Adds one autodiff level on top of the current one.
+    ///
+    /// Unlike [`autodiff`](Tensor::autodiff), this is not idempotent. The current level and the
+    /// new level are marked requiring gradients, so both participate in the graph. Intended for
+    /// leaves: the tensor becomes a leaf at the new level.
+    #[must_use]
+    pub fn push_level(self) -> Self {
+        let inner = self.require_grad();
+        let lifted = Self::new(
+            <crate::kind::Float as crate::ops::BasicAutodiffOps>::from_inner(inner.primitive),
+        );
+        lifted.require_grad()
+    }
+
+    /// Removes one autodiff level, keeping the inner tensor's context.
+    ///
+    /// This is not [`inner`](Tensor::inner)/[`without_autodiff`](Tensor::without_autodiff): the
+    /// returned tensor keeps the lower level's autodiff association.
+    #[must_use]
+    pub fn drop_level(self) -> Self {
+        Self::new(
+            <crate::kind::Float as crate::ops::BasicAutodiffOps>::drop_level(self.primitive),
+        )
+    }
+}
+
+/// Computes the gradient of a scalar function with respect to `x`.
+///
+/// The call pushes one autodiff level for the evaluation and returns the gradient at the caller's
+/// level, still tracked. This is the scoped form of [`Tensor::push_level`].
+#[cfg(feature = "autodiff")]
+pub fn grad<F, const D: usize>(f: F, x: &Tensor<D>) -> Tensor<D>
+where
+    F: Fn(Tensor<D>) -> Tensor<1>,
+{
+    let inner = x.clone().push_level();
+    let y = f(inner.clone());
+    let grads = y.backward();
+    inner.grad(&grads).expect("grad requires a tracked input")
+}

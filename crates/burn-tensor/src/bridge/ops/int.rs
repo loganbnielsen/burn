@@ -595,4 +595,7 @@ impl BasicAutodiffOps for Int {
     fn from_inner(inner: BridgeTensor) -> BridgeTensor {
         BridgeTensor::int(Dispatch::int_from_inner(inner.into()))
     }
+    fn drop_level(_inner: BridgeTensor) -> BridgeTensor {
+        panic!("drop_level is only supported for float tensors")
+    }
 }

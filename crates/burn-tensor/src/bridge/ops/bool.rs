@@ -291,4 +291,7 @@ impl BasicAutodiffOps for Bool {
     fn from_inner(inner: BridgeTensor) -> BridgeTensor {
         BridgeTensor::bool(Dispatch::bool_from_inner(inner.into()))
     }
+    fn drop_level(_inner: BridgeTensor) -> BridgeTensor {
+        panic!("drop_level is only supported for float tensors")
+    }
 }

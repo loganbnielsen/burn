@@ -1165,4 +1165,34 @@ impl BasicAutodiffOps for Float {
             _ => panic!("Should be Float primitive kind"),
         }
     }
+
+    fn drop_level(inner: BridgeTensor) -> BridgeTensor {
+        let (kind, tensor) = inner.into_parts();
+        match kind {
+            BridgeKind::Float => BridgeTensor::float(Dispatch::float_drop_level(tensor)),
+            _ => panic!("Should be Float primitive kind"),
+        }
+    }
+}
+
+/// Reconciles autodiff levels for a binary operation.
+///
+/// A lower-level operand is wrapped with constant levels up to the higher operand's level; it
+/// stays tracked at its own level. Non-float operands are returned unchanged.
+#[cfg(feature = "autodiff")]
+pub(crate) fn align_levels(a: BridgeTensor, b: BridgeTensor) -> (BridgeTensor, BridgeTensor) {
+    let (ka, ta) = a.into_parts();
+    let (kb, tb) = b.into_parts();
+    if matches!(&ka, BridgeKind::Float) && matches!(&kb, BridgeKind::Float) {
+        let target =
+            Dispatch::float_autodiff_level(&ta).max(Dispatch::float_autodiff_level(&tb));
+        return (
+            BridgeTensor::from_parts(ka, Dispatch::float_promote(ta, target)),
+            BridgeTensor::from_parts(kb, Dispatch::float_promote(tb, target)),
+        );
+    }
+    (
+        BridgeTensor::from_parts(ka, ta),
+        BridgeTensor::from_parts(kb, tb),
+    )
 }

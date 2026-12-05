@@ -157,6 +157,36 @@ impl Dispatch {
     pub fn is_tracked(tensor: &DispatchTensor) -> bool {
         backend_list!(is_tracked_arms, tensor)
     }
+
+    /// Removes one autodiff level, returning the inner tensor with its own context intact.
+    #[doc(hidden)]
+    pub fn float_drop_level(tensor: DispatchTensor) -> DispatchTensor {
+        match tensor.kind {
+            DispatchTensorKind::Autodiff(tensor) => tensor.into_primitive(),
+            _ => panic!("lower requires an autodiff tensor"),
+        }
+    }
+
+    /// Number of autodiff levels on this tensor.
+    #[doc(hidden)]
+    pub fn float_autodiff_level(tensor: &DispatchTensor) -> usize {
+        match &tensor.kind {
+            DispatchTensorKind::Autodiff(tensor) => 1 + Dispatch::float_autodiff_level(tensor.primitive()),
+            _ => 0,
+        }
+    }
+
+    /// Wraps `tensor` with constant levels until it reaches `target`.
+    ///
+    /// The added levels are not requiring gradients, so the lower tensor stays tracked at its own
+    /// level; the new levels treat it as a constant.
+    #[doc(hidden)]
+    pub fn float_promote(mut tensor: DispatchTensor, target: usize) -> DispatchTensor {
+        while Dispatch::float_autodiff_level(&tensor) < target {
+            tensor = <Dispatch as AutodiffBackend>::from_inner(tensor);
+        }
+        tensor
+    }
 }
 
 /// The name of the backend behind `device`, one `autodiff<...>` per level.
@@ -479,7 +509,15 @@ impl AutodiffBackend for Dispatch {
 
     fn grad(tensor: &DispatchTensor, grads: &Self::Gradients) -> Option<DispatchTensor> {
         match &tensor.kind {
-            DispatchTensorKind::Autodiff(tensor) => tensor.grad(grads),
+            DispatchTensorKind::Autodiff(tensor) => tensor.grad(grads).or_else(|| {
+                // A gradient produced by an inner level is keyed by the inner leaf, so search
+                // the levels below this one when the outer lookup misses.
+                let primitive = tensor.primitive();
+                match &primitive.kind {
+                    DispatchTensorKind::Autodiff(_) => Dispatch::grad(primitive, grads),
+                    _ => None,
+                }
+            }),
             _ => panic!("Requires autodiff tensor."),
         }
     }

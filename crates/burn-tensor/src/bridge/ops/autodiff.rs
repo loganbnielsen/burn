@@ -30,4 +30,7 @@ pub(crate) trait BasicAutodiffOps: BasicOps {
     /// [`Tensor::from_inner`](crate::Tensor::from_inner) equivalent, which are designed for public
     /// use.
     fn from_inner(inner: BridgeTensor) -> BridgeTensor;
+
+    /// Removes one autodiff level, keeping the inner tensor's context.
+    fn drop_level(inner: BridgeTensor) -> BridgeTensor;
 }
