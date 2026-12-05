@@ -38,7 +38,11 @@ where
     #[allow(clippy::should_implement_trait)]
     pub fn add(self, other: Self) -> Self {
         check!(TensorCheck::binary_ops_ew("Add", &self, &other));
-        Self::new(K::add(self.primitive, other.primitive))
+        #[cfg(feature = "autodiff")]
+        let (lhs, rhs) = crate::bridge::align_levels(self.primitive, other.primitive);
+        #[cfg(not(feature = "autodiff"))]
+        let (lhs, rhs) = (self.primitive, other.primitive);
+        Self::new(K::add(lhs, rhs))
     }
 
     /// Applies element wise addition operation with a scalar.
@@ -240,7 +244,11 @@ where
     #[allow(clippy::should_implement_trait)]
     pub fn mul(self, other: Self) -> Self {
         check!(TensorCheck::binary_ops_ew("Mul", &self, &other));
-        Self::new(K::mul(self.primitive, other.primitive))
+        #[cfg(feature = "autodiff")]
+        let (lhs, rhs) = crate::bridge::align_levels(self.primitive, other.primitive);
+        #[cfg(not(feature = "autodiff"))]
+        let (lhs, rhs) = (self.primitive, other.primitive);
+        Self::new(K::mul(lhs, rhs))
     }
 
     /// Applies element wise multiplication operation with a scalar.
@@ -879,7 +887,6 @@ where
     /// two unquantized floating-point operands to have the same dtype.
     pub fn matmul(self, other: Self) -> Self {
         check!(TensorCheck::matmul(&self, &other));
-
         if D >= 3 {
             let batch_index = D - 3;
             let vector_index = D - 2;
@@ -897,7 +904,11 @@ where
             }
         }
 
-        Tensor::new(K::matmul(self.primitive, other.primitive))
+        #[cfg(feature = "autodiff")]
+        let (lhs, rhs) = crate::bridge::align_levels(self.primitive, other.primitive);
+        #[cfg(not(feature = "autodiff"))]
+        let (lhs, rhs) = (self.primitive, other.primitive);
+        Tensor::new(K::matmul(lhs, rhs))
     }
 }
 

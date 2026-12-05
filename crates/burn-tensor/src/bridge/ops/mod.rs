@@ -12,3 +12,6 @@ pub(crate) use base::*;
 pub(crate) use math::*;
 pub(crate) use numeric::*;
 pub(crate) use ordered::*;
+
+#[cfg(feature = "autodiff")]
+pub(crate) use float::align_levels;
