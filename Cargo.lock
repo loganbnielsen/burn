@@ -1320,6 +1320,7 @@ dependencies = [
  "burn-derive",
  "burn-nn",
  "burn-pack",
+ "burn-tensor",
  "derive-new",
  "hashbrown 0.17.2",
  "log",
