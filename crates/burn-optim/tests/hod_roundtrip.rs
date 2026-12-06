@@ -287,3 +287,31 @@ fn scoped_grad_matmul() {
     println!("matmul grad {g} analytic 53.856");
     assert!((g - 53.856).abs() < 1e-3, "grad {g}");
 }
+
+#[test]
+#[ignore = "level bridging not implemented; see SPIKE.md"]
+fn cross_level_add_deepest() {
+    let device = Device::flex().autodiff();
+    let model = Toy::new(&device);
+    let (t1, m1) = data(&device);
+    let t = t1.push_level().push_level();
+    let m = m1.push_level().push_level();
+
+    let u = model.forward(t.clone(), m.clone());
+    let g1 = u.sum().backward();
+    let u_t = t.grad(&g1).expect("u_t");
+    let u_m = m.grad(&g1).expect("u_m");
+    let u_mm = m.grad(&u_m.backward()).expect("u_mm");
+    println!("levels: u_t tracked {} u_mm tracked {}", u_t.is_tracked(), u_mm.is_tracked());
+
+    let residual = u_t + u_mm; // promotion to the deeper level
+    let loss = {
+        let s = residual;
+        s.clone() * s
+    }
+    .sum();
+    let grads = loss.backward();
+    let gp = GradientsParams::from_grads(grads, &model);
+    let g = gp.get::<2>(model.w.id).map(|t| t.sum().into_scalar::<f32>());
+    println!("deepest grad {g:?} analytic {}", analytic(0.7));
+}

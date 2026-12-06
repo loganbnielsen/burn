@@ -23,3 +23,12 @@ cargo test -p burn-optim --test hod_roundtrip --release
 - A full real model; the model tests are one-layer toys.
 - Cost: the per-binary-op level check is unmeasured.
 - Forward-over-reverse, nested forward, and retain-graph alternatives.
+
+## Known gap: cross-level arithmetic
+
+Promotion here handles a lower-level operand that is a constant or parameter in the
+higher-level op. It does not bridge cotangents between two differentiated terms at
+different levels (`u_t` at L2 plus `u_mm` at L1). `cross_level_add_deepest` records that
+experiment and is ignored. The scoped `grad` sidesteps it by returning every term at the
+caller's level; whether general arithmetic should lower to the shallowest level or bridge
+the levels is the architectural question.
