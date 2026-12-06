@@ -414,3 +414,23 @@ fn scoped_grad_mlp() {
     assert!(g1.is_finite() && g1.abs() > 1e-6);
     assert!(g2.is_finite() && g2.abs() > 1e-6);
 }
+
+#[test]
+fn cross_level_promotion_semantics() {
+    let device = Device::flex().autodiff();
+    let w1 = Tensor::<2>::from_data([[0.7f32]], &device).require_grad();
+    let w2 = w1.clone().push_level().require_grad();
+    let x = Tensor::<2>::from_data([[2.0f32]], &device);
+
+    let a = x * w2.clone(); // L2, depends on w2
+    let b = w1.clone();     // L1, tracked
+    let c = a + b;          // promotes b to L2
+    let loss = c.sum();
+    let grads = loss.backward();
+
+    let g2 = w2.grad(&grads).is_some();
+    let g1 = w1.grad(&grads).is_some();
+    println!("promotion semantics: w2 grad {g2}, w1 grad {g1}");
+    assert!(g2, "the deeper term is differentiated");
+    assert!(!g1, "the promoted lower term is a constant at the deeper level");
+}
