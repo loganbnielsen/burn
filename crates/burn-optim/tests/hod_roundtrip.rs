@@ -315,3 +315,102 @@ fn cross_level_add_deepest() {
     let g = gp.get::<2>(model.w.id).map(|t| t.sum().into_scalar::<f32>());
     println!("deepest grad {g:?} analytic {}", analytic(0.7));
 }
+
+fn forward_sum2(model: &Toy, t: Tensor<2>, m: Tensor<2>) -> Tensor<1> {
+    model.forward(t, m).sum()
+}
+
+#[test]
+fn scoped_grad_independent_scopes() {
+    use burn_tensor::grad;
+
+    let device = Device::flex().autodiff();
+    let model = Toy::new(&device);
+    let (t, m) = data(&device);
+
+    // Two independent scopes: neither uses the other's intermediate.
+    let u_t = grad(|t| forward_sum2(&model, t, m.clone()), &t);
+    let u_m = grad(|m| forward_sum2(&model, t.clone(), m), &m);
+
+    let loss = {
+        let s = u_t + u_m;
+        s.clone() * s
+    }
+    .sum();
+    let grads = loss.backward();
+    let gp = GradientsParams::from_grads(grads, &model);
+    let g = gp
+        .get::<2>(model.w.id)
+        .expect("independent scopes should reach w")
+        .sum()
+        .into_scalar::<f32>();
+    println!("independent grad {g} analytic 16.40352");
+    assert!((g - 16.40352).abs() < 1e-3, "grad {g}");
+}
+
+#[derive(Module, Debug)]
+struct Mlp {
+    w1: Param<Tensor<2>>,
+    w2: Param<Tensor<2>>,
+}
+
+impl Mlp {
+    fn new(device: &Device) -> Self {
+        let w1 = Tensor::<2>::from_data(
+            [[0.1f32, -0.2, 0.3], [0.4, 0.2, -0.1]],
+            device,
+        )
+        .require_grad();
+        let w2 = Tensor::<2>::from_data([[0.5f32], [-0.3], [0.2]], device).require_grad();
+        Self {
+            w1: Param::from_tensor(w1),
+            w2: Param::from_tensor(w2),
+        }
+    }
+
+    fn forward(&self, x: Tensor<2>) -> Tensor<2> {
+        let h = burn_tensor::activation::sigmoid(x.matmul(self.w1.val()));
+        h.matmul(self.w2.val())
+    }
+}
+
+fn mlp_sum(model: &Mlp, x: Tensor<2>) -> Tensor<1> {
+    model.forward(x).sum()
+}
+
+#[test]
+fn scoped_grad_mlp() {
+    use burn_tensor::grad;
+
+    let device = Device::flex().autodiff();
+    let model = Mlp::new(&device);
+    let x = Tensor::<2>::from_data(
+        [[0.5f32, 0.1], [0.2, 0.3], [0.4, 0.2], [0.1, 0.5]],
+        &device,
+    )
+    .require_grad();
+
+    let u_t = grad(|x| mlp_sum(&model, x), &x);
+    let u_mm = grad(|x| grad(|x| mlp_sum(&model, x), &x).sum(), &x);
+    let loss = {
+        let s = u_t + u_mm;
+        s.clone() * s
+    }
+    .sum();
+    let grads = loss.backward();
+    let gp = GradientsParams::from_grads(grads, &model);
+
+    let g1 = gp
+        .get::<2>(model.w1.id)
+        .expect("w1 gradient")
+        .sum()
+        .into_scalar::<f32>();
+    let g2 = gp
+        .get::<2>(model.w2.id)
+        .expect("w2 gradient")
+        .sum()
+        .into_scalar::<f32>();
+    println!("mlp grads {g1} {g2}");
+    assert!(g1.is_finite() && g1.abs() > 1e-6);
+    assert!(g2.is_finite() && g2.abs() > 1e-6);
+}

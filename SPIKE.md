@@ -10,6 +10,7 @@ Not a PR. Exploratory branch for the API proposal in
 - Implicit promotion of lower-level operands in `add`, `mul`, and `matmul`.
 - A mixed residual built from `u_t`, `u_m`, and `u_mm` backprops to base-level parameters
   through `GradientsParams` and an `Sgd` step, then again after a re-push.
+- Independent scopes, and a two-layer matmul + sigmoid MLP, both reaching the base parameters.
 
 ## Run
 
